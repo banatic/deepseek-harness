@@ -1,4 +1,8 @@
-# DeepSeek Harness
+# DeepSeek Harness (Private fork)
+
+Tailscale enabled with pnpm bug fixed.
+
+# original readme
 
 English | [中文](README.zh.md)
 
