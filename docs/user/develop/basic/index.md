@@ -61,7 +61,7 @@ Start the Web UI with that overlay:
 pnpm dsh web --patch ./scratch-plugin/cordis.yml
 ```
 
-Open `http://127.0.0.1:3080`. The terminal prints `[hello-plugin] plugin loaded!` during startup.
+Open the URL the terminal prints (`http://127.0.0.1:3080` unless Tailscale is running, which binds this machine's Tailscale address instead). The terminal prints `[hello-plugin] plugin loaded!` during startup.
 
 ## Automatic cleanup
 

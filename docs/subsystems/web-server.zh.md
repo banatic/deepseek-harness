@@ -31,14 +31,14 @@ interface WebRoute {
 ```ts type-equiv
 /** Gateway config: the listen address. */
 interface Config {
-  /** Listen host; the two supported values are loopback and all-interfaces. */
-  host: '127.0.0.1' | '0.0.0.0'
+  /** Listen host, as an IP literal: loopback, all-interfaces, or one specific local address. */
+  host: string
   /** Listen port; zero requests an OS-assigned port. */
   port: number
 }
 ```
 
-`host` 只接受 `127.0.0.1`（默认姿态）和 `0.0.0.0`（刻意的网络暴露）；没有 TLS、认证或 origin 策略，因此绑定到非回环地址会把服务器暴露给该网络。dist 位置是认领席位的前端插件的组装事实。
+`host` 是 IP 字面量，绝不是名字——名字会绑定到解析恰好指向的任何地方，因此非字面量会使加载失败。三种形态各有含义：`127.0.0.1`（默认姿态）只能由本机到达，`0.0.0.0`（刻意的网络暴露）可由该主机所在的每个网络到达，而某个具体的本机地址只把 socket 暴露在该接口上、别无其他——这正是服务于 tailnet 等覆盖网络而不同时服务 LAN 的形态。该字面量是否存在于本机由操作系统作答：没有任何接口持有的地址会以 EADDRNOTAVAIL 使加载失败。没有 TLS、认证或 origin 策略，因此每一次非回环绑定都会把服务器暴露给该接口所能到达的一切。dist 位置是认领席位的前端插件的组装事实。
 
 ## 服务
 
@@ -104,5 +104,5 @@ tapIndex(transform: (html: string) => string): () => void
 applyIndexTaps(html: string): string
 ```
 
-Source: [`packages/host/webserver/src/index.ts:59`](../../packages/host/webserver/src/index.ts)
+Source: [`packages/host/webserver/src/index.ts:68`](../../packages/host/webserver/src/index.ts)
 <!-- END GENERATED cordis-surface -->

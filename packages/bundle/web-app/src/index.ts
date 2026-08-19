@@ -64,7 +64,12 @@ export const Config: z<Config> = z.object({
 
 /** Bind-dependent Web values shared by the trust fence and URL display. */
 export interface WebRuntimeValues {
-  /** LAN IPv4 literals sampled once when the server binds all interfaces. */
+  /**
+   * Off-loopback authorities this bind reaches: every non-internal IPv4
+   * literal when the server binds all interfaces, the bound address alone when
+   * it binds one specific interface, and nothing behind loopback. IPv6
+   * literals carry their brackets, the form both a URL and the fence read.
+   */
   lanAddresses: string[]
   /** LAN literals followed by explicit invocation authorities. */
   trustedHosts: string[]
@@ -119,22 +124,36 @@ try {
 }
 `
 
+/** Whether an IP literal names this machine to itself and nothing on any network. */
+function isLoopbackLiteral(host: string): boolean {
+  return host === '::1' || host.split('.')[0] === '127'
+}
+
+/** Authority spelling of one IP literal: IPv6 is bracketed, the form a URL and the /api fence both read. */
+function hostAuthority(address: string): string {
+  return address.includes(':') ? `[${address}]` : address
+}
+
 /**
  * Resolve one LAN-trust snapshot from the active server bind.
  *
- * Derived entries are port-less IP literals: DNS rebinding needs an
- * attacker-controlled name, while an IP-literal Host is safe on any port and
- * an OS-assigned port is unknowable before bind.
+ * Whatever the bind reaches, the fence trusts: all-interfaces samples every
+ * non-internal IPv4 literal, a specific address is the single authority it
+ * serves, and loopback needs no entry. Derived entries are port-less IP
+ * literals: DNS rebinding needs an attacker-controlled name, while an
+ * IP-literal Host is safe on any port and an OS-assigned port is unknowable
+ * before bind.
  * @param bindHost - the active webserver bind host.
  * @param extra - explicit `--trusted-host` values, in argument order.
  * @returns the LAN display addresses and invocation-derived fence authorities.
  */
 export function resolveLanTrust(bindHost: string, extra: readonly string[]): WebRuntimeValues {
-  const lanAddresses = bindHost === ALL_INTERFACES_HOST
+  const bound = bindHost === ALL_INTERFACES_HOST
     ? Object.values(networkInterfaces()).flat()
       .filter((iface): iface is NonNullable<typeof iface> => iface !== undefined && iface.family === 'IPv4' && !iface.internal)
       .map(iface => iface.address)
-    : []
+    : isLoopbackLiteral(bindHost) ? [] : [bindHost]
+  const lanAddresses = bound.map(hostAuthority)
   return { lanAddresses, trustedHosts: [...lanAddresses, ...extra] }
 }
 
@@ -152,11 +171,21 @@ function webSurfacePrompt(webUrl: string): string {
     + 'Do not start a replacement server unless the user asks; if one is needed, use a managed background job and verify its exact URL.'
 }
 
-/** Resolve the canonical loopback URL from the active Web server. */
+/**
+ * Resolve the canonical URL of the active Web server: the address this machine
+ * can actually reach it at. Loopback answers for a loopback bind and for an
+ * all-interfaces bind alike; a bind to one specific interface answers only
+ * there, so that address is the canonical one — printing loopback would name a
+ * closed port to the person, the browser handoff, and the model.
+ */
 function localWebUrl(ctx: Context): string {
-  const port = ctx.get('webServer')?.port
-  if (port === undefined) throw new Error('web-app: webServer service missing while resolving Web runtime')
-  return `http://${LOOPBACK_HOST}:${String(port)}`
+  const server = ctx.get('webServer')
+  // A bound server always carries both; either one missing means this ran before bind.
+  if (server?.port === undefined) throw new Error('web-app: webServer service missing while resolving Web runtime')
+  const host = server.host === ALL_INTERFACES_HOST || isLoopbackLiteral(server.host)
+    ? LOOPBACK_HOST
+    : hostAuthority(server.host)
+  return `http://${host}:${String(server.port)}`
 }
 
 /** Dist location is workspace knowledge of this bundle: resolved through the frontend package exports, not configured. */
@@ -259,8 +288,10 @@ export function apply(ctx: Context, config: Config): void {
     const announceReady = (): void => {
       const webUrl = localWebUrl(ctx)
       // Reuse the exact LAN snapshot provided to the /api trust fence.
-      const lanCandidate = runtime.lanAddresses[0]
       const port = ctx.webServer.port
+      // A one-interface bind already prints that address as the canonical URL;
+      // repeating it as a LAN alternative would suggest a second reachable one.
+      const lanCandidate = runtime.lanAddresses.find(address => `http://${address}:${String(port)}` !== webUrl)
       if (config.printUrl) {
         console.log(`dsh web: ${webUrl}${lanCandidate === undefined ? '' : ` (LAN: http://${lanCandidate}:${String(port)})`}`)
       }

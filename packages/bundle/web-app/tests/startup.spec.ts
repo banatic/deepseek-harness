@@ -4,6 +4,7 @@
  */
 
 import { mkdtempSync, writeFileSync } from 'node:fs'
+import type { NetworkInterfaceInfo } from 'node:os'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -11,8 +12,16 @@ import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import { internals, provideCmdline } from '@deepseek-ai/dsh-cmdline'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apply, WEB_STARTUP_SERVICE, type WebStartupValues } from '../src/startup.ts'
+
+/** Interfaces `--host tailscale` reads; the rest of node:os stays real (tmpdir owns the fixtures). */
+let interfaces: Record<string, NetworkInterfaceInfo[] | undefined> = {}
+
+vi.mock('node:os', async importOriginal => ({
+  ...await importOriginal<typeof import('node:os')>(),
+  networkInterfaces: () => interfaces,
+}))
 
 /** What one fixture boot observed. */
 interface Observed {
@@ -22,6 +31,10 @@ interface Observed {
 }
 
 const disposers: (() => Promise<void>)[] = []
+
+beforeEach(() => {
+  interfaces = {}
+})
 
 afterEach(async () => {
   for (const dispose of disposers.splice(0)) await dispose()
@@ -116,6 +129,34 @@ describe('web command-line provider', () => {
     })
   })
 
+  it('defaults an unflagged invocation to the tailnet address, so peers reach it without a flag', async () => {
+    interfaces = {
+      Tailscale: [{ address: '100.81.38.64', family: 'IPv4', internal: false, netmask: '', mac: '', cidr: null }],
+      Ethernet: [{ address: '192.168.0.162', family: 'IPv4', internal: false, netmask: '', mac: '', cidr: null }],
+    }
+    const { values, observed } = await bootProvider([])
+    expect(values?.host).toBe('100.81.38.64')
+    expect(observed.exits).toEqual([])
+  })
+
+  it('names no host with Tailscale down, leaving the composition on its loopback default', async () => {
+    interfaces = {
+      Ethernet: [{ address: '192.168.0.162', family: 'IPv4', internal: false, netmask: '', mac: '', cidr: null }],
+    }
+    const { values, observed } = await bootProvider([])
+    expect(values?.host).toBeUndefined()
+    expect(observed.readerConfig).toMatchObject({ host: '127.0.0.1' })
+    expect(observed.exits).toEqual([])
+  })
+
+  it('keeps an explicit --host 127.0.0.1 on this machine alone even with a tailnet address present', async () => {
+    interfaces = {
+      Tailscale: [{ address: '100.81.38.64', family: 'IPv4', internal: false, netmask: '', mac: '', cidr: null }],
+    }
+    const { values } = await bootProvider(['--host', '127.0.0.1'])
+    expect(values?.host).toBe('127.0.0.1')
+  })
+
   it('prints its own help and leaves the consumer pending', async () => {
     const { values, observed } = await bootProvider(['--help'])
     expect(observed.out).toContain('dsh --profile web')
@@ -129,6 +170,27 @@ describe('web command-line provider', () => {
   it('rejects a non-numeric port before the consumer activates', async () => {
     const { values, observed } = await bootProvider(['--port', 'abc'])
     expect(observed.out).toContain('--port must be a number')
+    expect(values).toBeUndefined()
+    expect(observed.readerConfig).toBeUndefined()
+    expect(observed.exits).toEqual([1])
+  })
+
+  it('resolves --host tailscale to the tailnet address, never to the LAN one beside it', async () => {
+    interfaces = {
+      Tailscale: [{ address: '100.81.38.64', family: 'IPv4', internal: false, netmask: '', mac: '', cidr: null }],
+      Ethernet: [{ address: '192.168.0.162', family: 'IPv4', internal: false, netmask: '', mac: '', cidr: null }],
+    }
+    const { values, observed } = await bootProvider(['--host', 'tailscale'])
+    expect(values?.host).toBe('100.81.38.64')
+    expect(observed.exits).toEqual([])
+  })
+
+  it('rejects --host tailscale with a reason when no interface holds a tailnet address', async () => {
+    interfaces = {
+      Ethernet: [{ address: '192.168.0.162', family: 'IPv4', internal: false, netmask: '', mac: '', cidr: null }],
+    }
+    const { values, observed } = await bootProvider(['--host', 'tailscale'])
+    expect(observed.out).toContain('--host tailscale found no Tailscale address on this machine')
     expect(values).toBeUndefined()
     expect(observed.readerConfig).toBeUndefined()
     expect(observed.exits).toEqual([1])

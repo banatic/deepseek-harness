@@ -856,14 +856,22 @@ Source: [`packages/host/frontend-static/src/index.ts:28`](../packages/host/front
 ```ts config-catalog
 /** Gateway config: the listen address. */
 export interface Config {
-  /** Listen host; the two supported values are loopback and all-interfaces. */
-  host: '127.0.0.1' | '0.0.0.0'
+  /**
+   * Listen host, as an IP literal. Three shapes matter: the loopback literal
+   * `127.0.0.1` reaches this machine only, the all-interfaces literal
+   * `0.0.0.0` reaches every network the host sits on, and one specific local
+   * address exposes the socket on exactly that interface and no other (the
+   * shape a deployment binds to reach the server over one overlay network
+   * without also serving the LAN). Names are refused: a bind target that
+   * resolves is a target whose exposure is not knowable here.
+   */
+  host: string
   /** Listen port; zero requests an OS-assigned port. */
   port: number
 }
 ```
 
-Source: [`packages/host/webserver/src/index.ts:45`](../packages/host/webserver/src/index.ts)
+Source: [`packages/host/webserver/src/index.ts:46`](../packages/host/webserver/src/index.ts)
 
 <a id="deepseek-aidsh-invariants"></a>
 

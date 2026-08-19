@@ -31,14 +31,14 @@ Match order is fixed: exact table first, then longest matching prefix, then the 
 ```ts type-equiv
 /** Gateway config: the listen address. */
 interface Config {
-  /** Listen host; the two supported values are loopback and all-interfaces. */
-  host: '127.0.0.1' | '0.0.0.0'
+  /** Listen host, as an IP literal: loopback, all-interfaces, or one specific local address. */
+  host: string
   /** Listen port; zero requests an OS-assigned port. */
   port: number
 }
 ```
 
-`host` accepts only `127.0.0.1` (default posture) and `0.0.0.0` (deliberate network exposure); there is no TLS, auth, or origin policy, so a non-loopback bind exposes the server to that network. The dist location is an assembly fact of the frontend plugin that claims the seat.
+`host` is an IP literal, never a name — a name would bind wherever resolution happened to point, so a non-literal fails the load. Three shapes matter: `127.0.0.1` (default posture) reaches this machine only, `0.0.0.0` (deliberate network exposure) reaches every network the host sits on, and one specific local address exposes the socket on that interface and no other — the shape that serves an overlay network such as a tailnet without also serving the LAN. Whether the literal exists here is the OS's answer: an address no interface holds fails the load with EADDRNOTAVAIL. There is no TLS, auth, or origin policy, so every non-loopback bind exposes the server to whatever that interface reaches. The dist location is an assembly fact of the frontend plugin that claims the seat.
 
 ## The service
 
@@ -104,5 +104,5 @@ tapIndex(transform: (html: string) => string): () => void
 applyIndexTaps(html: string): string
 ```
 
-Source: [`packages/host/webserver/src/index.ts:59`](../../packages/host/webserver/src/index.ts)
+Source: [`packages/host/webserver/src/index.ts:68`](../../packages/host/webserver/src/index.ts)
 <!-- END GENERATED cordis-surface -->

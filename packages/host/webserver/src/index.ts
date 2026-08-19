@@ -10,6 +10,7 @@
 
 import { createServer } from 'node:http'
 import type { IncomingMessage, ServerResponse, Server } from 'node:http'
+import { isIP } from 'node:net'
 import type { AddressInfo } from 'node:net'
 import type { Duplex } from 'node:stream'
 import { Context, Service } from '@deepseek-ai/cordis'
@@ -43,8 +44,16 @@ export interface WebUpgradeRoute {
 
 /** Gateway config: the listen address. */
 export interface Config {
-  /** Listen host; the two supported values are loopback and all-interfaces. */
-  host: '127.0.0.1' | '0.0.0.0'
+  /**
+   * Listen host, as an IP literal. Three shapes matter: the loopback literal
+   * `127.0.0.1` reaches this machine only, the all-interfaces literal
+   * `0.0.0.0` reaches every network the host sits on, and one specific local
+   * address exposes the socket on exactly that interface and no other (the
+   * shape a deployment binds to reach the server over one overlay network
+   * without also serving the LAN). Names are refused: a bind target that
+   * resolves is a target whose exposure is not knowable here.
+   */
+  host: string
   /** Listen port; zero requests an OS-assigned port. */
   port: number
 }
@@ -58,7 +67,7 @@ export interface Config {
  */
 export class WebServer extends Service {
   static Config: z<Config> = z.object({
-    host: z.union([z.const('127.0.0.1'), z.const('0.0.0.0')]).required(),
+    host: z.string().required(),
     port: z.natural().max(65535).required(),
   })
 
@@ -73,6 +82,13 @@ export class WebServer extends Service {
 
   constructor(ctx: Context, private config: Config) {
     super(ctx, 'webServer')
+    // The schema cannot express "IP literal"; a name here would bind wherever
+    // resolution happened to point, so it fails the load rather than the socket.
+    // Whether the literal exists on this machine is the OS's answer: listen()
+    // rejects an address no interface holds.
+    if (isIP(config.host) === 0) {
+      throw new Error(`webserver: host ${JSON.stringify(config.host)} is not an IP literal`)
+    }
   }
 
   /** The listening port (the OS-assigned value when config.port is 0). */
@@ -80,7 +96,7 @@ export class WebServer extends Service {
     return this.listenedPort
   }
 
-  /** The configured bind host (the loopback or all-interfaces literal). */
+  /** The configured bind host (an IP literal: loopback, all-interfaces, or one specific address). */
   get host(): Config['host'] {
     return this.config.host
   }

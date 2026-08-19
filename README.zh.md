@@ -20,7 +20,7 @@ DeepSeek Harness 目前处于 _开发者预览_ 阶段，正在快速迭代。**
 npx @deepseek-ai/dsh web
 ```
 
-该命令默认会在 `http://127.0.0.1:3080` 启动 Web UI，本机启动时还会用默认浏览器打开页面。通过 SSH 启动时只打印宿主机 URL，因为本地转发地址由 SSH 客户端或编辑器持有。传入 `--no-open` 可仅运行服务器而不打开浏览器。详见 [Web UI 指南](docs/user/guide/index.md)。
+该命令在 3080 端口启动 Web UI 并打印其绑定的 URL：Tailscale 正在运行时那就是本机的 Tailscale 地址，因此 tailnet 可以访问该 UI，而 `127.0.0.1` 不能；没有 Tailscale 时则是 `http://127.0.0.1:3080`。传入 `--host 127.0.0.1` 可让服务器只留在本机。本机启动时还会用默认浏览器打开所打印的 URL。通过 SSH 启动时只打印宿主机 URL，因为本地转发地址由 SSH 客户端或编辑器持有。传入 `--no-open` 可仅运行服务器而不打开浏览器。详见 [Web UI 指南](docs/user/guide/index.md)。
 
 ### 从源码运行
 

@@ -28,13 +28,13 @@ afterEach(async () => {
 })
 
 /** Write a cordis.yml with one webserver row, then boot it through the real Loader. */
-async function loadComposition(port = 0): Promise<Context> {
+async function loadComposition(port = 0, host = '127.0.0.1'): Promise<Context> {
   root = await mkdtemp(join(tmpdir(), 'dsh-webserver-loader-'))
   const configPath = join(root, 'cordis.yml')
   await writeFile(configPath, [
     "- name: '@deepseek-ai/dsh-host-webserver'",
     '  config:',
-    "    host: '127.0.0.1'",
+    `    host: '${host}'`,
     `    port: ${String(port)}`,
     '',
   ].join('\n'))
@@ -198,6 +198,30 @@ describe('real Loader composition', () => {
     expect(upgradedServerClosed).toBe(true)
     upgraded.destroy()
     await expect(request(port, '/probe')).rejects.toThrow()
+  })
+
+  it('binds one specific local address, serving that interface and no other', { timeout: 60_000 }, async () => {
+    // 127.0.0.2 is a loopback address the host holds without being the default
+    // one: it stands in for any single-interface bind (a tailnet address, a LAN
+    // address) without needing a second network in the test environment.
+    const ctx = await loadComposition(0, '127.0.0.2')
+    ctx.webServer.register({ kind: 'exact', path: '/probe', handler: (_req, res) => { res.end('bound') } })
+    const port = ctx.webServer.port
+    expect(ctx.webServer.host).toBe('127.0.0.2')
+    const response = await fetch(`http://127.0.0.2:${String(port)}/probe`)
+    expect(await response.text()).toBe('bound')
+    // The address it did not bind answers nothing on that port.
+    await expect(fetch(`http://127.0.0.3:${String(port)}/probe`)).rejects.toThrow()
+  })
+
+  it('refuses a host that is not an IP literal — a name binds wherever resolution points', { timeout: 60_000 }, async () => {
+    let failure: unknown
+    try {
+      await loadComposition(0, 'localhost')
+    } catch (error) {
+      failure = error
+    }
+    expect(String(failure)).toMatch(/host "localhost" is not an IP literal/)
   })
 
   it('fails the fiber when the port is already taken (fail-loud at activation)', { timeout: 60_000 }, async () => {

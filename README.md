@@ -20,7 +20,7 @@ Install `Node.js`, then run:
 npx @deepseek-ai/dsh web
 ```
 
-The command starts the Web UI at `http://127.0.0.1:3080` by default and opens it in the default browser for a local launch. An SSH launch only prints the host URL because the SSH client or editor owns the local forwarded address. Pass `--no-open` to run the server without opening a browser. See [Web UI guide](docs/user/guide/index.md).
+The command starts the Web UI on port 3080 and prints the URL it bound; with Tailscale running that is this machine's Tailscale address, so the tailnet reaches the UI and `127.0.0.1` does not, and without Tailscale it is `http://127.0.0.1:3080`. Pass `--host 127.0.0.1` to keep the server on this machine alone. A local launch also opens the printed URL in the default browser. An SSH launch only prints the host URL because the SSH client or editor owns the local forwarded address. Pass `--no-open` to run the server without opening a browser. See [Web UI guide](docs/user/guide/index.md).
 
 ### Run from source
 
