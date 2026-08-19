@@ -1,7 +1,16 @@
-/** Browser-safe UUID generation for client-side wire correlation. */
+/**
+ * Browser-safe UUID generation for wire correlation, in the api/ contract
+ * layer so every face — the fetch client, the browser RPC caller, and the UI
+ * packages downstream of them — mints ids the same way.
+ */
 
 /**
  * Generate an RFC 4122 version 4 UUID without requiring a secure context.
+ *
+ * `crypto.randomUUID` is secure-context-only: a browser exposes it on
+ * `https://` and on `http://localhost`, but not on a plain-HTTP origin such as
+ * an IP literal, where it is simply absent. Serving the GUI on any address
+ * other than loopback therefore has to mint ids without it.
  * @returns a UUID backed by `crypto.getRandomValues()`, which browsers expose on insecure origins.
  */
 export function randomUuid(): string {

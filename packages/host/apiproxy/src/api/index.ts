@@ -80,6 +80,7 @@ export type {
 } from './rpc.ts'
 
 // ---- Errors and ids ----
+export { randomUuid } from './random-uuid.ts'
 export { RpcId, transportError } from './rpc.ts'
 export type { RpcError, RpcErrorCode, RpcErrorDetailsMap, RpcResult } from './rpc.ts'
 export {
