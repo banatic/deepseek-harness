@@ -2,6 +2,7 @@
 import { spawn } from 'node:child_process'
 import { lstat, mkdir, readdir, rm, unlink } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
+import { packageManagerInvocationFor } from './package-manager.ts'
 
 /** Environment variable selecting the number of instrumented coverage processes. */
 export const COVERAGE_PARTITIONS_ENV = 'DSH_COVERAGE_PARTITIONS'
@@ -16,7 +17,9 @@ export const COVERAGE_TEST_TIMEOUT_ENV = 'DSH_COVERAGE_TEST_TIMEOUT_MS'
 export interface CoverageCommand {
   /** Diagnostic identity. */
   label: string
-  /** Node arguments; the first argument is pnpm's JavaScript entrypoint. */
+  /** Executable to spawn. */
+  command: string
+  /** Arguments passed to {@link CoverageCommand.command}. */
   args: string[]
   /** Environment additions for the child. */
   env: Record<string, string | undefined>
@@ -47,7 +50,7 @@ export interface CoveragePartitionCoordinatorOptions {
   root: string
   /** Number of concurrent single-worker Vitest processes. */
   partitions: number
-  /** pnpm JavaScript entrypoint from `npm_execpath`. */
+  /** pnpm entrypoint from `npm_execpath`. */
   pnpmEntrypoint: string
   /** Additional arguments shared by every partition. */
   vitestArgs?: string[]
@@ -144,8 +147,7 @@ export class CoveragePartitionCoordinator {
     const reportsDirectory = join(this.temporaryRoot, `coverage-${index}`)
     return {
       label: `partition ${index}/${this.partitions}`,
-      args: [
-        this.pnpmEntrypoint,
+      ...packageManagerInvocationFor(this.pnpmEntrypoint, [
         'exec',
         'vitest',
         'run',
@@ -158,7 +160,7 @@ export class CoveragePartitionCoordinator {
         `--outputFile.blob=${this.relativePath(blobPath)}`,
         `--coverage.reportsDirectory=${this.relativePath(reportsDirectory)}`,
         ...this.vitestArgs,
-      ],
+      ]),
       env: {
         [COVERAGE_PARTITIONS_ENV]: undefined,
         [COVERAGE_PARTITION_MODE_ENV]: '1',
@@ -171,13 +173,12 @@ export class CoveragePartitionCoordinator {
   private mergeCommand(): CoverageCommand {
     return {
       label: 'merged coverage report',
-      args: [
-        this.pnpmEntrypoint,
+      ...packageManagerInvocationFor(this.pnpmEntrypoint, [
         'exec',
         'vitest',
         `--merge-reports=${this.relativePath(this.blobsRoot)}`,
         '--coverage',
-      ],
+      ]),
       env: {
         [COVERAGE_PARTITIONS_ENV]: undefined,
         [COVERAGE_PARTITION_MODE_ENV]: undefined,
@@ -213,7 +214,7 @@ function runCoverageCommand(command: CoverageCommand): Promise<CoverageCommandRe
       if (value === undefined) Reflect.deleteProperty(env, name)
       else env[name] = value
     }
-    const child = spawn(process.execPath, command.args, {
+    const child = spawn(command.command, command.args, {
       cwd: command.cwd,
       env,
       stdio: ['ignore', 'pipe', 'pipe'],
